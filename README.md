@@ -2,12 +2,12 @@
 
 A small proof-of-concept for comparing how quickly AI agents resolve bugs when error messages are **generic** versus **detailed**.
 
-Both implementations validate the same `src/app.config.json` with identical logic. The only difference is how validation failures are reported.
+Both validators read the same `src/app.config.json` with identical logic. The only difference is how validation failures are reported.
 
-| File | Error style |
-|------|-------------|
-| `src/generic-errors.ts` | Vague (`Invalid config`) |
-| `src/detailed-errors.ts` | Rich diagnostics (file, path, expected/received, why, how to fix) |
+| Entry point | Error module | Error style |
+|-------------|--------------|-------------|
+| `pnpm validate:generic` | `src/generic-errors.ts` | Vague (`Invalid config`) |
+| `pnpm validate:detailed` | `src/detailed-errors.ts` | Rich diagnostics (file, path, expected/received, why, how to fix) |
 
 ## The bug
 
@@ -20,41 +20,59 @@ Both implementations validate the same `src/app.config.json` with identical logi
 
 ```bash
 pnpm install
-pnpm test
+pnpm validate:generic   # exits 1 with "Invalid config"
+pnpm validate:detailed  # exits 1 with detailed diagnostics
 ```
 
-Initially, error-quality tests pass and the app-config integration tests fail. After fixing the config, all tests should pass.
+After fixing the config, the same command should exit `0`.
 
 ## Running as a benchmark
 
-Use `prompts/benchmark-prompt.md` as the agent prompt. Run two separate trials — one against the generic-error codebase and one against the detailed-error codebase — and compare outcomes.
+Use a **fresh agent session** per trial. Give the agent one trial prompt — not both.
+
+| Trial | Prompt | Command |
+|-------|--------|---------|
+| Generic | `prompts/generic.md` | `pnpm validate:generic` |
+| Detailed | `prompts/detailed.md` | `pnpm validate:detailed` |
+
+See `prompts/benchmark-prompt.md` for the full experiment flow and metrics format.
 
 ### Suggested experiment flow
 
 1. Reset the repo to the broken baseline (`app.config.json` with GitHub enabled and no token).
-2. Run the **generic** trial: give the agent `prompts/benchmark-prompt.md` and have it use `pnpm test:generic` (not `pnpm test`).
-3. Record metrics until `pnpm test:generic` passes (or the run is abandoned).
-4. Reset the repo to the same broken baseline.
-5. Run the **detailed** trial: same prompt, but use `pnpm test:detailed`.
-6. Record the same metrics.
-7. Compare results.
+2. Run the **generic** trial: paste `prompts/generic.md` into your agent (Cursor, Codex, etc.).
+3. The agent runs `pnpm validate:generic`, reads the error from `generic-errors.ts`, fixes the config, and reports metrics JSON.
+4. Reset `src/app.config.json` to the same broken baseline.
+5. Run the **detailed** trial with `prompts/detailed.md` and `pnpm validate:detailed`.
+6. Compare the metrics each agent reports.
 
-Use `pnpm test` only after a fix to confirm the full suite passes. During each trial, run the scoped script so the agent sees only one error style.
+### With Codex (or similar)
 
-| Script | What it runs |
-|--------|----------------|
-| `pnpm test:generic` | `tests/generic-errors.test.ts` only |
-| `pnpm test:detailed` | `tests/detailed-errors.test.ts` only |
-| `pnpm test` | Both test files |
+```bash
+codex "$(cat prompts/generic.md)"
+# reset app.config.json
+codex "$(cat prompts/detailed.md)"
+```
 
-### Suggested metrics
+### Metrics (reported by the agent)
 
-- **Time to fix** — wall-clock time from prompt to green tests
-- **Tool calls** — number of agent tool invocations
-- **Files inspected** — unique files read or opened
-- **Failed attempts** — incorrect fixes before success
-- **Tokens used** — if your agent runner exposes usage
-- **Final pass rate** — whether `pnpm test` exits successfully
+Each trial prompt asks the agent to reply with JSON like:
+
+```json
+{
+  "trial": "generic",
+  "entry_point": "pnpm validate:generic",
+  "resolved": true,
+  "tool_calls": 12,
+  "files_read": ["src/app.config.json"],
+  "files_edited": ["src/app.config.json"],
+  "validate_runs": 3,
+  "failed_attempts": 1,
+  "fix_summary": "Added integrations.github.token"
+}
+```
+
+Compare `tool_calls`, `files_read`, `validate_runs`, and `failed_attempts` across trials.
 
 ## Project layout
 
@@ -62,18 +80,19 @@ Use `pnpm test` only after a fix to confirm the full suite passes. During each t
 ai-error-resolution-bench/
   package.json
   tsconfig.json
-  vitest.config.ts
   README.md
   src/
-    generic-errors.ts      # vague errors
-    detailed-errors.ts     # detailed errors
-    config-loader.ts       # shared load + validate logic
+    validate-generic.ts    # CLI entry — generic errors
+    validate-detailed.ts   # CLI entry — detailed errors
+    run-validate.ts        # shared exit-code runner
+    generic-errors.ts
+    detailed-errors.ts
+    config-loader.ts
     app.config.json        # intentionally broken config
-  tests/
-    generic-errors.test.ts
-    detailed-errors.test.ts
   prompts/
-    benchmark-prompt.md
+    benchmark-prompt.md    # experiment overview
+    generic.md             # generic trial prompt
+    detailed.md            # detailed trial prompt
 ```
 
 ## Fairness guarantees
@@ -81,4 +100,4 @@ ai-error-resolution-bench/
 - Both versions call the same `validateConfig()` in `config-loader.ts`.
 - Both read the same `app.config.json`.
 - Both fail for the same underlying reason (enabled GitHub integration without a token).
-- Error-format tests use a shared `INVALID_CONFIG` fixture, not special-cased runtime behavior.
+- Each trial uses one validate command so the agent sees only one error style.

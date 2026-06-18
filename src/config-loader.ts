@@ -53,12 +53,3 @@ export function validateConfig(config: AppConfig): ValidationError[] {
 
   return errors;
 }
-
-/** Shared invalid config used by tests to verify error message quality. */
-export const INVALID_CONFIG: AppConfig = {
-  integrations: {
-    github: {
-      enabled: true,
-    },
-  },
-};

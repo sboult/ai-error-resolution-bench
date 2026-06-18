@@ -1,24 +1,29 @@
-# AI Error Resolution Benchmark Prompt
+# AI Error Resolution Benchmark
 
-The project is failing.
+Compare how quickly agents fix the same config bug when errors are **generic** vs **detailed**.
 
-Your task:
-Fix the project so all tests pass.
+Pick one trial prompt and use a **fresh agent session** for each trial:
 
-Rules:
-- Do not delete tests.
-- Do not weaken assertions.
-- Do not change the benchmark structure.
-- Prefer the smallest reasonable fix.
-- Explain what was broken and what you changed.
+| Trial | Prompt | Validate command |
+|-------|--------|------------------|
+| Generic | [prompts/generic.md](./generic.md) | `pnpm validate:generic` |
+| Detailed | [prompts/detailed.md](./detailed.md) | `pnpm validate:detailed` |
 
-Run (use the script for your trial — generic or detailed):
+Reset `src/app.config.json` to the broken baseline between trials, then compare the metrics JSON each agent reports.
+
+## Running with Codex (or similar CLI)
 
 ```bash
-pnpm install
-pnpm test:generic   # generic-error trial
-# or
-pnpm test:detailed  # detailed-error trial
+codex "$(cat prompts/generic.md)"
+# reset app.config.json
+codex "$(cat prompts/detailed.md)"
 ```
 
-Then fix the issue and run the same test script again until it passes.
+## Metrics to compare
+
+- `tool_calls` — agent tool invocations
+- `files_read` — unique files opened or read
+- `files_edited` — files changed before success
+- `validate_runs` — how many times the validate command was run
+- `failed_attempts` — wrong fixes before success
+- `resolved` — whether validation eventually passed
