@@ -1,9 +1,12 @@
 import { Diagnostic, formatDiagnostic } from "nostics";
+import { ensureAppConfig } from "./app-config.js";
 
 export function runValidate(
   loadAndValidate: () => unknown,
   entryPoint: string,
 ): never {
+  ensureAppConfig();
+
   try {
     loadAndValidate();
     console.log(`OK — config is valid (${entryPoint}).`);

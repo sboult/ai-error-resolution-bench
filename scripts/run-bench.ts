@@ -1,6 +1,5 @@
 import { spawnSync } from "node:child_process";
 import {
-  copyFileSync,
   existsSync,
   mkdirSync,
   readFileSync,
@@ -8,10 +7,9 @@ import {
 } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { resetAppConfig } from "../src/app-config.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
-const configPath = join(root, "src/app.config.json");
-const baselinePath = join(root, "src/app.config.baseline.json");
 const reportsDir = join(root, "reports");
 
 type Trial = "generic" | "detailed";
@@ -123,7 +121,7 @@ function buildAgentArgs(
 }
 
 function resetConfig(): void {
-  copyFileSync(baselinePath, configPath);
+  resetAppConfig();
 }
 
 function runValidate(script: string): number {

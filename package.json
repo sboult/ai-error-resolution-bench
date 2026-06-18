@@ -6,6 +6,7 @@
   "scripts": {
     "validate:generic": "tsx src/validate-generic.ts",
     "validate:detailed": "tsx src/validate-detailed.ts",
+    "reset": "tsx src/reset-app-config.ts",
     "bench": "tsx scripts/run-bench.ts"
   },
   "devDependencies": {

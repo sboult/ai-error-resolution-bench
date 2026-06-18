@@ -22,11 +22,17 @@ Both validators read the same `src/app.config.json` with identical logic. The on
 pnpm install
 ```
 
-Confirm the broken baseline fails:
+Confirm the broken baseline fails (creates `src/app.config.json` from the baseline on first run):
 
 ```bash
 pnpm validate:generic   # exit 1 — prints "Invalid config"
 pnpm validate:detailed  # exit 1 — prints detailed diagnostics
+```
+
+`src/app.config.json` is gitignored — it's a working copy agents modify during trials. The canonical broken config lives in `src/app.config.baseline.json`. Reset it with:
+
+```bash
+pnpm reset
 ```
 
 After a fix, the same command should exit `0` and print `OK — config is valid (...)`.
@@ -77,10 +83,10 @@ In **Cursor**, start a new chat and paste the prompt.
 With **Codex** (or similar):
 
 ```bash
-git checkout src/app.config.json   # or copy from app.config.baseline.json
+pnpm reset
 codex "$(cat prompts/generic.md)"
 
-git checkout src/app.config.json
+pnpm reset
 codex "$(cat prompts/detailed.md)"
 ```
 
@@ -164,8 +170,8 @@ ai-error-resolution-bench/
     detailed-errors.ts     # detailed errors via nostics
     diagnostics.ts         # nostics diagnostic catalog
     config-loader.ts
-    app.config.json        # intentionally broken config
-    app.config.baseline.json
+    app.config.baseline.json # canonical broken config (tracked)
+    app.config.json          # working copy (gitignored, created on demand)
   prompts/
     generic.md             # generic trial prompt
     detailed.md            # detailed trial prompt
