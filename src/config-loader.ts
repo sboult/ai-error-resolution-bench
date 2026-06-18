@@ -1,4 +1,4 @@
-import { readFileSync } from "node:fs";
+import { copyFileSync, existsSync, readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -19,13 +19,23 @@ export interface ValidationError {
   howToFix: string;
 }
 
-const CONFIG_PATH = join(
-  dirname(fileURLToPath(import.meta.url)),
-  "app.config.json",
-);
+const srcDir = dirname(fileURLToPath(import.meta.url));
+const configPath = join(srcDir, "app.config.json");
+const baselineConfigPath = join(srcDir, "app.config.baseline.json");
+
+export function ensureAppConfig(): void {
+  if (!existsSync(configPath)) {
+    resetAppConfig();
+  }
+}
+
+export function resetAppConfig(): void {
+  copyFileSync(baselineConfigPath, configPath);
+}
 
 export function loadConfigFile(): AppConfig {
-  const raw = readFileSync(CONFIG_PATH, "utf-8");
+  ensureAppConfig();
+  const raw = readFileSync(configPath, "utf-8");
   return JSON.parse(raw) as AppConfig;
 }
 

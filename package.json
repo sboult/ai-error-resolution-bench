@@ -4,9 +4,9 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "validate:generic": "tsx src/validate-generic.ts",
-    "validate:detailed": "tsx src/validate-detailed.ts",
-    "reset": "tsx src/reset-app-config.ts",
+    "validate:generic": "tsx src/cli.ts validate generic",
+    "validate:detailed": "tsx src/cli.ts validate detailed",
+    "reset": "tsx src/cli.ts reset",
     "bench": "tsx scripts/run-bench.ts",
     "bench:compare": "tsx scripts/run-bench.ts --compare-only"
   },

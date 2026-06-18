@@ -16,7 +16,7 @@ Do **not** run `pnpm validate:generic` during this trial.
 
 ## Rules
 
-- Do not change `src/generic-errors.ts`, `src/detailed-errors.ts`, `src/diagnostics.ts`, or `src/config-loader.ts`.
+- Do not change `src/generic-errors.ts`, `src/detailed-errors.ts`, or `src/config-loader.ts`.
 - Prefer the smallest reasonable fix to `src/app.config.json`.
 - Explain what was broken and what you changed.
 

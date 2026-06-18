@@ -9,7 +9,7 @@ import {
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { resetAppConfig } from "../src/app-config.js";
+import { resetAppConfig } from "../src/config-loader.js";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
 const reportsDir = join(root, "reports");

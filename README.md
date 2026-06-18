@@ -170,15 +170,12 @@ ai-error-resolution-bench/
   scripts/
     run-bench.ts           # runs both trials, writes reports/
   src/
-    validate-generic.ts    # CLI entry — generic errors
-    validate-detailed.ts   # CLI entry — detailed errors
-    run-validate.ts        # shared exit-code runner
-    generic-errors.ts
+    cli.ts                 # validate generic|detailed, reset
+    generic-errors.ts      # vague errors
     detailed-errors.ts     # detailed errors via nostics
-    diagnostics.ts         # nostics diagnostic catalog
-    config-loader.ts
-    app.config.baseline.json # canonical broken config (tracked)
-    app.config.json          # working copy (gitignored, created on demand)
+    config-loader.ts       # shared validation + config reset
+    app.config.baseline.json
+    app.config.json        # working copy (gitignored)
   prompts/
     generic.md             # generic trial prompt
     detailed.md            # detailed trial prompt

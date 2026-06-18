@@ -1,9 +1,18 @@
+import { defineDiagnostics } from "nostics";
 import {
   loadConfigFile,
   validateConfig,
   type AppConfig,
 } from "./config-loader.js";
-import { diagnostics } from "./diagnostics.js";
+
+const diagnostics = defineDiagnostics({
+  codes: {
+    CONFIG_E001: {
+      why: (p: { why: string }) => p.why,
+      fix: (p: { howToFix: string }) => p.howToFix,
+    },
+  },
+});
 
 export function validateAppConfig(config: AppConfig): void {
   const errors = validateConfig(config);
