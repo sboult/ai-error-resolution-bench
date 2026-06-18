@@ -3,8 +3,10 @@ import {
   existsSync,
   mkdirSync,
   readFileSync,
+  rmSync,
   writeFileSync,
 } from "node:fs";
+import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { resetAppConfig } from "../src/app-config.js";
@@ -102,7 +104,10 @@ function buildAgentArgs(
     return { executable, args: [...args, prompt] };
   }
 
-  const lastMessagePath = join(reportsDir, `${trial}.last-message.txt`);
+  const lastMessagePath = join(
+    tmpdir(),
+    `ai-error-bench-${trial}-${process.pid}.txt`,
+  );
 
   return {
     executable,
@@ -157,10 +162,11 @@ function runAgent(
     maxBuffer: 50 * 1024 * 1024,
   });
 
-  const lastMessage =
-    lastMessagePath && existsSync(lastMessagePath)
-      ? readFileSync(lastMessagePath, "utf-8").trim()
-      : "";
+  let lastMessage = "";
+  if (lastMessagePath && existsSync(lastMessagePath)) {
+    lastMessage = readFileSync(lastMessagePath, "utf-8").trim();
+    rmSync(lastMessagePath, { force: true });
+  }
 
   return {
     exitCode: result.status,
