@@ -2,38 +2,19 @@ import {
   loadConfigFile,
   validateConfig,
   type AppConfig,
-  type ValidationError,
 } from "./config-loader.js";
-
-function formatDetailedError(error: ValidationError): string {
-  return [
-    "Invalid config.",
-    "",
-    "File:",
-    "  src/app.config.json",
-    "",
-    "Path:",
-    `  ${error.path}`,
-    "",
-    "Expected:",
-    `  ${error.expected}`,
-    "",
-    "Received:",
-    `  ${error.received}`,
-    "",
-    "Why:",
-    `  ${error.why}`,
-    "",
-    "How to fix:",
-    `  ${error.howToFix}`,
-  ].join("\n");
-}
+import { diagnostics } from "./diagnostics.js";
 
 export function validateAppConfig(config: AppConfig): void {
   const errors = validateConfig(config);
 
   if (errors.length > 0) {
-    throw new Error(formatDetailedError(errors[0]));
+    const error = errors[0];
+    throw diagnostics.CONFIG_E001({
+      why: error.why,
+      howToFix: error.howToFix,
+      sources: ["src/app.config.json"],
+    });
   }
 }
 

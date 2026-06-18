@@ -7,7 +7,7 @@ Both validators read the same `src/app.config.json` with identical logic. The on
 | Entry point | Error module | Error style |
 |-------------|--------------|-------------|
 | `pnpm validate:generic` | `src/generic-errors.ts` | Vague (`Invalid config`) |
-| `pnpm validate:detailed` | `src/detailed-errors.ts` | Rich diagnostics (file, path, expected/received, why, how to fix) |
+| `pnpm validate:detailed` | `src/detailed-errors.ts` | Rich diagnostics via [nostics](https://github.com/vercel-labs/nostics) (code, fix, sources) |
 
 ## The bug
 
@@ -109,28 +109,12 @@ Generic trial — running `pnpm validate:generic`:
 Invalid config
 ```
 
-Detailed trial — running `pnpm validate:detailed`:
+Detailed trial — running `pnpm validate:detailed` (formatted with [nostics](https://github.com/vercel-labs/nostics)):
 
 ```text
-Invalid config.
-
-File:
-  src/app.config.json
-
-Path:
-  integrations.github.token
-
-Expected:
-  non-empty string
-
-Received:
-  undefined
-
-Why:
-  GitHub integration is enabled, but no token was provided.
-
-How to fix:
-  Add integrations.github.token or set integrations.github.enabled to false.
+[CONFIG_E001] GitHub integration is enabled, but no token was provided.
+├▶ fix: Add integrations.github.token or set integrations.github.enabled to false.
+╰▶ sources: src/app.config.json
 ```
 
 The agent should use **only its trial's validate command** during debugging. Do not run both commands in the same trial.
@@ -190,7 +174,8 @@ ai-error-resolution-bench/
     validate-detailed.ts   # CLI entry — detailed errors
     run-validate.ts        # shared exit-code runner
     generic-errors.ts
-    detailed-errors.ts
+    detailed-errors.ts     # detailed errors via nostics
+    diagnostics.ts         # nostics diagnostic catalog
     config-loader.ts
     app.config.json        # intentionally broken config
   prompts/

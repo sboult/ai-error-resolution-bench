@@ -11,13 +11,13 @@ pnpm install
 pnpm validate:detailed
 ```
 
-This loads `src/app.config.json` through `src/detailed-errors.ts`. On failure you see the raw validator error on stderr. Exit code `0` means success.
+This loads `src/app.config.json` through `src/detailed-errors.ts`, which reports failures with [nostics](https://github.com/vercel-labs/nostics). On failure you see the formatted diagnostic on stderr. Exit code `0` means success.
 
 Do **not** run `pnpm validate:generic` during this trial.
 
 ## Rules
 
-- Do not change `src/generic-errors.ts`, `src/detailed-errors.ts`, or `src/config-loader.ts`.
+- Do not change `src/generic-errors.ts`, `src/detailed-errors.ts`, `src/diagnostics.ts`, or `src/config-loader.ts`.
 - Prefer the smallest reasonable fix to `src/app.config.json`.
 - Explain what was broken and what you changed.
 
