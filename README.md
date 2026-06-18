@@ -49,6 +49,13 @@ Reports are saved to:
 
 - `reports/generic.json`
 - `reports/detailed.json`
+- `reports/comparison.json`
+
+At the end of a run, the bench prints a comparison table showing generic vs detailed metrics (duration, tool calls, files read, etc.) and which trial performed better. Re-print from existing reports with:
+
+```bash
+pnpm bench:compare
+```
 
 Use a different agent CLI via env var or flag:
 

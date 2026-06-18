@@ -220,6 +220,198 @@ function extractMetrics(output: string, trial: Trial): TrialMetrics | null {
   return null;
 }
 
+interface ComparisonRow {
+  metric: string;
+  generic: string;
+  detailed: string;
+  delta: string;
+  winner: "generic" | "detailed" | "tie" | "n/a";
+}
+
+interface BenchmarkComparison {
+  generic: Trial;
+  detailed: Trial;
+  rows: ComparisonRow[];
+  summary: string;
+  detailed_wins: number;
+  generic_wins: number;
+  ties: number;
+}
+
+function formatDuration(ms: number): string {
+  if (ms < 1000) {
+    return `${ms}ms`;
+  }
+  return `${(ms / 1000).toFixed(1)}s`;
+}
+
+function formatCount(value: number | undefined): string {
+  return value === undefined ? "n/a" : String(value);
+}
+
+function compareNumeric(
+  metric: string,
+  genericValue: number | undefined,
+  detailedValue: number | undefined,
+  lowerIsBetter = true,
+): ComparisonRow {
+  if (genericValue === undefined || detailedValue === undefined) {
+    return {
+      metric,
+      generic: formatCount(genericValue),
+      detailed: formatCount(detailedValue),
+      delta: "n/a",
+      winner: "n/a",
+    };
+  }
+
+  const delta = detailedValue - genericValue;
+  let winner: ComparisonRow["winner"] = "tie";
+  if (delta !== 0) {
+    const detailedBetter = lowerIsBetter ? delta < 0 : delta > 0;
+    winner = detailedBetter ? "detailed" : "generic";
+  }
+
+  let deltaLabel = "0";
+  if (delta !== 0) {
+    const pct =
+      genericValue !== 0
+        ? `, ${Math.round((Math.abs(delta) / genericValue) * 100)}%`
+        : "";
+    deltaLabel = `${delta > 0 ? "+" : ""}${delta}${pct}`;
+  }
+
+  return {
+    metric,
+    generic: String(genericValue),
+    detailed: String(detailedValue),
+    delta: deltaLabel,
+    winner,
+  };
+}
+
+function buildComparison(
+  generic: TrialReport,
+  detailed: TrialReport,
+): BenchmarkComparison {
+  const genericMetrics = generic.metrics;
+  const detailedMetrics = detailed.metrics;
+
+  const rows: ComparisonRow[] = [
+    {
+      metric: "resolved",
+      generic: String(generic.resolved),
+      detailed: String(detailed.resolved),
+      delta:
+        generic.resolved === detailed.resolved
+          ? "same"
+          : `${generic.resolved} → ${detailed.resolved}`,
+      winner:
+        generic.resolved === detailed.resolved
+          ? "tie"
+          : detailed.resolved
+            ? "detailed"
+            : generic.resolved
+              ? "generic"
+              : "tie",
+    },
+    {
+      metric: "duration",
+      generic: formatDuration(generic.duration_ms),
+      detailed: formatDuration(detailed.duration_ms),
+      delta: (() => {
+        const delta = detailed.duration_ms - generic.duration_ms;
+        if (delta === 0) return "0";
+        const pct = Math.round(
+          (Math.abs(delta) / generic.duration_ms) * 100,
+        );
+        return `${delta > 0 ? "+" : ""}${formatDuration(Math.abs(delta))} (${pct}% ${delta < 0 ? "faster" : "slower"})`;
+      })(),
+      winner:
+        detailed.duration_ms === generic.duration_ms
+          ? "tie"
+          : detailed.duration_ms < generic.duration_ms
+            ? "detailed"
+            : "generic",
+    },
+    compareNumeric(
+      "tool_calls",
+      genericMetrics?.tool_calls,
+      detailedMetrics?.tool_calls,
+    ),
+    compareNumeric(
+      "validate_runs",
+      genericMetrics?.validate_runs,
+      detailedMetrics?.validate_runs,
+    ),
+    compareNumeric(
+      "failed_attempts",
+      genericMetrics?.failed_attempts,
+      detailedMetrics?.failed_attempts,
+    ),
+    compareNumeric(
+      "files_read",
+      genericMetrics?.files_read?.length,
+      detailedMetrics?.files_read?.length,
+    ),
+    compareNumeric(
+      "files_edited",
+      genericMetrics?.files_edited?.length,
+      detailedMetrics?.files_edited?.length,
+    ),
+  ];
+
+  const detailedWins = rows.filter((row) => row.winner === "detailed").length;
+  const genericWins = rows.filter((row) => row.winner === "generic").length;
+  const ties = rows.filter((row) => row.winner === "tie").length;
+
+  let summary: string;
+  if (detailedWins > genericWins) {
+    summary = `Detailed errors performed better on ${detailedWins}/${rows.length} metrics.`;
+  } else if (genericWins > detailedWins) {
+    summary = `Generic errors performed better on ${genericWins}/${rows.length} metrics.`;
+  } else {
+    summary = `Results were mixed or tied across ${rows.length} metrics.`;
+  }
+
+  return {
+    generic: generic.trial,
+    detailed: detailed.trial,
+    rows,
+    summary,
+    detailed_wins: detailedWins,
+    generic_wins: genericWins,
+    ties,
+  };
+}
+
+function printComparison(comparison: BenchmarkComparison): void {
+  const headers = ["metric", "generic", "detailed", "delta", "winner"];
+  const tableRows = comparison.rows.map((row) => [
+    row.metric,
+    row.generic,
+    row.detailed,
+    row.delta,
+    row.winner,
+  ]);
+
+  const widths = headers.map((header, index) =>
+    Math.max(header.length, ...tableRows.map((row) => row[index].length)),
+  );
+
+  const formatRow = (cells: string[]) =>
+    cells.map((cell, index) => cell.padEnd(widths[index])).join("  ");
+
+  console.log("=== Benchmark comparison (detailed vs generic) ===\n");
+  console.log(formatRow(headers));
+  console.log(formatRow(widths.map((width) => "-".repeat(width))));
+  for (const row of tableRows) {
+    console.log(formatRow(row));
+  }
+
+  console.log(`\n${comparison.summary}`);
+}
+
 function runTrial(
   trial: (typeof trials)[number],
   agentCommand: string,
@@ -259,12 +451,43 @@ function runTrial(
   };
 }
 
+function compareFromDisk(): void {
+  const genericPath = join(reportsDir, "generic.json");
+  const detailedPath = join(reportsDir, "detailed.json");
+
+  if (!existsSync(genericPath) || !existsSync(detailedPath)) {
+    console.error("Missing reports/generic.json or reports/detailed.json.");
+    process.exit(1);
+  }
+
+  const genericReport = JSON.parse(
+    readFileSync(genericPath, "utf-8"),
+  ) as TrialReport;
+  const detailedReport = JSON.parse(
+    readFileSync(detailedPath, "utf-8"),
+  ) as TrialReport;
+  const comparison = buildComparison(genericReport, detailedReport);
+
+  writeFileSync(
+    join(reportsDir, "comparison.json"),
+    `${JSON.stringify(comparison, null, 2)}\n`,
+  );
+  printComparison(comparison);
+  console.log(`\nWrote ${join(reportsDir, "comparison.json")}`);
+}
+
 function main(): void {
+  if (process.argv.includes("--compare-only")) {
+    compareFromDisk();
+    return;
+  }
   const { agent } = parseArgs();
 
   mkdirSync(reportsDir, { recursive: true });
 
   console.log(`Running benchmark with agent: ${agent}\n`);
+
+  const reports: TrialReport[] = [];
 
   for (const trial of trials) {
     console.log(`=== ${trial.name} trial ===`);
@@ -272,12 +495,24 @@ function main(): void {
     const reportPath = join(reportsDir, `${trial.name}.json`);
 
     writeFileSync(reportPath, `${JSON.stringify(report, null, 2)}\n`);
+    reports.push(report);
     console.log(
       `Wrote ${reportPath} (resolved: ${report.resolved}, ${report.duration_ms}ms)\n`,
     );
   }
 
-  console.log("Done. Compare reports/generic.json and reports/detailed.json.");
+  const genericReport = reports.find((report) => report.trial === "generic");
+  const detailedReport = reports.find((report) => report.trial === "detailed");
+
+  if (genericReport && detailedReport) {
+    const comparison = buildComparison(genericReport, detailedReport);
+    writeFileSync(
+      join(reportsDir, "comparison.json"),
+      `${JSON.stringify(comparison, null, 2)}\n`,
+    );
+    printComparison(comparison);
+    console.log(`\nWrote ${join(reportsDir, "comparison.json")}`);
+  }
 }
 
 main();
