@@ -31,75 +31,60 @@ pnpm validate:detailed  # exit 1 — prints detailed diagnostics
 
 After a fix, the same command should exit `0` and print `OK — config is valid (...)`.
 
-## How to run a benchmark
+## Run both trials (recommended)
 
-Run **two separate trials** (generic and detailed) with a **fresh agent session** for each. Give the agent one trial prompt — not both.
+One command resets the config, runs each trial in a fresh agent session, validates the result, and writes reports:
+
+```bash
+pnpm bench
+```
+
+Reports are saved to:
+
+- `reports/generic.json`
+- `reports/detailed.json`
+
+Use a different agent CLI via env var or flag:
+
+```bash
+pnpm bench
+BENCH_AGENT="codex exec" pnpm bench
+pnpm bench --agent="codex exec"
+```
+
+The default agent is `codex exec` (non-interactive). Plain `codex` requires a TTY and is auto-upgraded to `codex exec` with a warning.
+
+The runner:
+
+1. Copies `src/app.config.baseline.json` → `src/app.config.json`
+2. Invokes `{BENCH_AGENT} <prompt>` with `prompts/generic.md` or `prompts/detailed.md`
+3. Runs the matching validate command to check whether the agent fixed the config
+4. Parses metrics JSON from the agent output (if present) and writes the report
+
+Each report includes timing, agent exit code, validate exit code, parsed metrics, and raw agent output.
+
+## Run a single trial manually
+
+Use a **fresh agent session** per trial. Paste one prompt file — not both.
 
 | Trial | Prompt file | Validate command |
 |-------|-------------|------------------|
 | Generic | [`prompts/generic.md`](prompts/generic.md) | `pnpm validate:generic` |
 | Detailed | [`prompts/detailed.md`](prompts/detailed.md) | `pnpm validate:detailed` |
 
-Each prompt tells the agent to:
+In **Cursor**, start a new chat and paste the prompt.
 
-1. Run its validate command and read the raw error on stderr
-2. Fix `src/app.config.json` (without changing the validator source)
-3. Re-run the same validate command until it exits `0`
-4. Reply with a metrics JSON block
-
-### Step-by-step
-
-**1. Start from the broken baseline**
+With **Codex** (or similar):
 
 ```bash
-git checkout src/app.config.json
-```
-
-Or ensure the file looks like this:
-
-```json
-{
-  "integrations": {
-    "github": {
-      "enabled": true
-    }
-  }
-}
-```
-
-**2. Run the generic trial**
-
-In **Cursor** (or another IDE agent), start a new chat and paste the contents of `prompts/generic.md`.
-
-Or with **Codex** (or a similar CLI agent):
-
-```bash
+git checkout src/app.config.json   # or copy from app.config.baseline.json
 codex "$(cat prompts/generic.md)"
-```
 
-Let the agent work until `pnpm validate:generic` passes. Save the metrics JSON it reports at the end.
-
-**3. Reset before the next trial**
-
-```bash
 git checkout src/app.config.json
-```
-
-**4. Run the detailed trial**
-
-New agent session. Paste `prompts/detailed.md`, or:
-
-```bash
 codex "$(cat prompts/detailed.md)"
 ```
 
-Let the agent work until `pnpm validate:detailed` passes. Save its metrics JSON.
-
-**5. Compare results**
-
-Compare the two metrics blocks — lower `tool_calls`, `files_read`, `validate_runs`, and `failed_attempts` on the detailed trial would support the hypothesis that richer errors help.
-
-See [`prompts/benchmark-prompt.md`](prompts/benchmark-prompt.md) for a short experiment overview.
+Each prompt tells the agent to run its validate command, fix `src/app.config.json`, and reply with a metrics JSON block.
 
 ### What the agent sees
 
@@ -119,7 +104,7 @@ Detailed trial — running `pnpm validate:detailed` (formatted with [nostics](ht
 
 The agent should use **only its trial's validate command** during debugging. Do not run both commands in the same trial.
 
-### Metrics (reported by the agent)
+### Metrics
 
 Each trial prompt asks the agent to reply with JSON like:
 
@@ -147,9 +132,9 @@ Each trial prompt asks the agent to reply with JSON like:
 | `failed_attempts` | Incorrect fixes tried before success |
 | `fix_summary` | One-line description of the final fix |
 
-### Manual debug loop (no agent)
+`pnpm bench` extracts this JSON from the agent output when present. `resolved` in the report is always based on the validate command exit code.
 
-You can also exercise an entry point directly:
+### Manual debug loop (no agent)
 
 ```bash
 pnpm validate:generic   # read error → edit src/app.config.json → repeat
@@ -169,6 +154,8 @@ ai-error-resolution-bench/
   package.json
   tsconfig.json
   README.md
+  scripts/
+    run-bench.ts           # runs both trials, writes reports/
   src/
     validate-generic.ts    # CLI entry — generic errors
     validate-detailed.ts   # CLI entry — detailed errors
@@ -178,10 +165,11 @@ ai-error-resolution-bench/
     diagnostics.ts         # nostics diagnostic catalog
     config-loader.ts
     app.config.json        # intentionally broken config
+    app.config.baseline.json
   prompts/
-    benchmark-prompt.md    # experiment overview
     generic.md             # generic trial prompt
     detailed.md            # detailed trial prompt
+  reports/                 # created by pnpm bench (gitignored)
 ```
 
 ## Fairness guarantees
@@ -190,4 +178,5 @@ ai-error-resolution-bench/
 - Both read the same `app.config.json`.
 - Both fail for the same underlying reason (enabled GitHub integration without a token).
 - Each trial uses one validate command so the agent sees only one error style.
+- `pnpm bench` resets config from `app.config.baseline.json` before each trial.
 - Trial prompts forbid editing the validator source files.

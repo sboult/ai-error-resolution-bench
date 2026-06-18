@@ -5,7 +5,8 @@
   "type": "module",
   "scripts": {
     "validate:generic": "tsx src/validate-generic.ts",
-    "validate:detailed": "tsx src/validate-detailed.ts"
+    "validate:detailed": "tsx src/validate-detailed.ts",
+    "bench": "tsx scripts/run-bench.ts"
   },
   "devDependencies": {
     "@types/node": "^22.15.21",

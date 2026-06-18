@@ -7,7 +7,6 @@ Config validation is failing. Fix it so validation succeeds.
 Run **only** this command during debugging:
 
 ```bash
-pnpm install
 pnpm validate:detailed
 ```
 
@@ -23,9 +22,9 @@ Do **not** run `pnpm validate:generic` during this trial.
 
 ## Report metrics when done
 
-When `pnpm validate:detailed` exits `0`, reply with a metrics block like this:
+When `pnpm validate:detailed` exits `0`, reply with a metrics block like this (use a `json` code fence):
 
-```json
+```text
 {
   "trial": "detailed",
   "entry_point": "pnpm validate:detailed",

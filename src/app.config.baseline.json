@@ -1,0 +1,7 @@
+{
+  "integrations": {
+    "github": {
+      "enabled": true
+    }
+  }
+}
