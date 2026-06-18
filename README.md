@@ -20,39 +20,120 @@ Both validators read the same `src/app.config.json` with identical logic. The on
 
 ```bash
 pnpm install
-pnpm validate:generic   # exits 1 with "Invalid config"
-pnpm validate:detailed  # exits 1 with detailed diagnostics
 ```
 
-After fixing the config, the same command should exit `0`.
+Confirm the broken baseline fails:
 
-## Running as a benchmark
+```bash
+pnpm validate:generic   # exit 1 — prints "Invalid config"
+pnpm validate:detailed  # exit 1 — prints detailed diagnostics
+```
 
-Use a **fresh agent session** per trial. Give the agent one trial prompt — not both.
+After a fix, the same command should exit `0` and print `OK — config is valid (...)`.
 
-| Trial | Prompt | Command |
-|-------|--------|---------|
-| Generic | `prompts/generic.md` | `pnpm validate:generic` |
-| Detailed | `prompts/detailed.md` | `pnpm validate:detailed` |
+## How to run a benchmark
 
-See `prompts/benchmark-prompt.md` for the full experiment flow and metrics format.
+Run **two separate trials** (generic and detailed) with a **fresh agent session** for each. Give the agent one trial prompt — not both.
 
-### Suggested experiment flow
+| Trial | Prompt file | Validate command |
+|-------|-------------|------------------|
+| Generic | [`prompts/generic.md`](prompts/generic.md) | `pnpm validate:generic` |
+| Detailed | [`prompts/detailed.md`](prompts/detailed.md) | `pnpm validate:detailed` |
 
-1. Reset the repo to the broken baseline (`app.config.json` with GitHub enabled and no token).
-2. Run the **generic** trial: paste `prompts/generic.md` into your agent (Cursor, Codex, etc.).
-3. The agent runs `pnpm validate:generic`, reads the error from `generic-errors.ts`, fixes the config, and reports metrics JSON.
-4. Reset `src/app.config.json` to the same broken baseline.
-5. Run the **detailed** trial with `prompts/detailed.md` and `pnpm validate:detailed`.
-6. Compare the metrics each agent reports.
+Each prompt tells the agent to:
 
-### With Codex (or similar)
+1. Run its validate command and read the raw error on stderr
+2. Fix `src/app.config.json` (without changing the validator source)
+3. Re-run the same validate command until it exits `0`
+4. Reply with a metrics JSON block
+
+### Step-by-step
+
+**1. Start from the broken baseline**
+
+```bash
+git checkout src/app.config.json
+```
+
+Or ensure the file looks like this:
+
+```json
+{
+  "integrations": {
+    "github": {
+      "enabled": true
+    }
+  }
+}
+```
+
+**2. Run the generic trial**
+
+In **Cursor** (or another IDE agent), start a new chat and paste the contents of `prompts/generic.md`.
+
+Or with **Codex** (or a similar CLI agent):
 
 ```bash
 codex "$(cat prompts/generic.md)"
-# reset app.config.json
+```
+
+Let the agent work until `pnpm validate:generic` passes. Save the metrics JSON it reports at the end.
+
+**3. Reset before the next trial**
+
+```bash
+git checkout src/app.config.json
+```
+
+**4. Run the detailed trial**
+
+New agent session. Paste `prompts/detailed.md`, or:
+
+```bash
 codex "$(cat prompts/detailed.md)"
 ```
+
+Let the agent work until `pnpm validate:detailed` passes. Save its metrics JSON.
+
+**5. Compare results**
+
+Compare the two metrics blocks — lower `tool_calls`, `files_read`, `validate_runs`, and `failed_attempts` on the detailed trial would support the hypothesis that richer errors help.
+
+See [`prompts/benchmark-prompt.md`](prompts/benchmark-prompt.md) for a short experiment overview.
+
+### What the agent sees
+
+Generic trial — running `pnpm validate:generic`:
+
+```text
+Invalid config
+```
+
+Detailed trial — running `pnpm validate:detailed`:
+
+```text
+Invalid config.
+
+File:
+  src/app.config.json
+
+Path:
+  integrations.github.token
+
+Expected:
+  non-empty string
+
+Received:
+  undefined
+
+Why:
+  GitHub integration is enabled, but no token was provided.
+
+How to fix:
+  Add integrations.github.token or set integrations.github.enabled to false.
+```
+
+The agent should use **only its trial's validate command** during debugging. Do not run both commands in the same trial.
 
 ### Metrics (reported by the agent)
 
@@ -64,7 +145,7 @@ Each trial prompt asks the agent to reply with JSON like:
   "entry_point": "pnpm validate:generic",
   "resolved": true,
   "tool_calls": 12,
-  "files_read": ["src/app.config.json"],
+  "files_read": ["src/app.config.json", "src/config-loader.ts"],
   "files_edited": ["src/app.config.json"],
   "validate_runs": 3,
   "failed_attempts": 1,
@@ -72,7 +153,30 @@ Each trial prompt asks the agent to reply with JSON like:
 }
 ```
 
-Compare `tool_calls`, `files_read`, `validate_runs`, and `failed_attempts` across trials.
+| Field | Meaning |
+|-------|---------|
+| `resolved` | Did validation eventually pass? |
+| `tool_calls` | Total agent tool invocations in the session |
+| `files_read` | Unique files opened or read while debugging |
+| `files_edited` | Files changed before success |
+| `validate_runs` | Times the validate command was executed |
+| `failed_attempts` | Incorrect fixes tried before success |
+| `fix_summary` | One-line description of the final fix |
+
+### Manual debug loop (no agent)
+
+You can also exercise an entry point directly:
+
+```bash
+pnpm validate:generic   # read error → edit src/app.config.json → repeat
+pnpm validate:detailed
+```
+
+Success looks like:
+
+```text
+OK — config is valid (generic-errors).
+```
 
 ## Project layout
 
@@ -101,3 +205,4 @@ ai-error-resolution-bench/
 - Both read the same `app.config.json`.
 - Both fail for the same underlying reason (enabled GitHub integration without a token).
 - Each trial uses one validate command so the agent sees only one error style.
+- Trial prompts forbid editing the validator source files.
